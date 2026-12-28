@@ -27,14 +27,14 @@ func (i Impl) InitBatch(tasks []yamlmodel.JobTasks) error {
 	return nil
 }
 
-func (i Impl) RegisterCompletedNode(name string) []*schedule.Node {
-	res := i.Schdeule.ExecutableNodes(name) 
+func (i Impl) RegisterCompletedNode(name string) ([]*schedule.Node, error) {
+	res, err := i.Schdeule.ExecutableNodes(name) 
 
-	for _, node := range res {
-		i.Schdeule.RemoveNode(node.Name)
+	if err != nil {
+		return nil, schedule.NodeDoesntExistError
 	}
 
-	return res 
+	return res, nil
 }
 
 func (i Impl) ExecuteBatch() {

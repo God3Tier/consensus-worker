@@ -36,10 +36,10 @@ func (s *Schedule) AddNode(task yamlmodel.JobTasks) error {
 	}
 
 	node := &Node{
-		Name:      task.TaskName,
-		Type:      task.Type,
-		Config:    task.Config,
-		State:     Pending,
+		Name:         task.TaskName,
+		Type:         task.Type,
+		Config:       task.Config,
+		State:        Pending,
 		Dependencies: dependecies,
 	}
 
@@ -52,7 +52,7 @@ func (s *Schedule) AddNode(task yamlmodel.JobTasks) error {
 	return nil
 }
 
-func (s *Schedule) ExecutableNodes(complete string) []*Node {
+func (s *Schedule) ExecutableNodes(complete string) ([]*Node, error) {
 	res := make([]*Node, 0, len(s.Nodes))
 
 	if strings.EqualFold(complete, "") {
@@ -62,31 +62,36 @@ func (s *Schedule) ExecutableNodes(complete string) []*Node {
 			}
 		}
 
-		return res; 
+		return res, nil
 	}
-	
-	for _, node := range s.Nodes {
+
+	nodeCompleted := s.Nodes[complete]
+
+	if nodeCompleted == nil {
+		return nil, NodeDoesntExistError
+	}
+
+	for _, node := range nodeCompleted.Dependent {
 		indx := slices.IndexFunc(node.Dependencies, func(node *Node) bool {
 			return node.Name == complete
 		})
 
 		if indx == -1 {
-			continue 
+			continue
 		}
 
-		node.Dependencies = slices.Delete(node.Dependencies, indx, indx + 1)
+		node.Dependencies = slices.Delete(node.Dependencies, indx, indx+1)
 		if len(node.Dependencies) == 0 {
 			res = append(res, node)
 		}
 	}
 
+	delete(s.Nodes, complete)
+
 	if len(res) == 0 {
-		return nil
+		return nil, nil
 	}
 
-	return res 
+	return res, nil
 }
 
-func (s *Schedule) RemoveNode(name string) {
-	delete(s.Nodes, name)
-}

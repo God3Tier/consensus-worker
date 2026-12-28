@@ -39,7 +39,10 @@ func main() {
 
 	fmt.Printf("\n\nEXECUTABLE NODES 1\n\n")
 
-	executable_nodes := consensus.RegisterCompletedNode("")
+	executable_nodes, err := consensus.RegisterCompletedNode("")
+	if err != nil {
+		panic(err)
+	}
 	for _, node := range executable_nodes {
 		fmt.Printf("Node: %s\n", node.Name)
 		fmt.Printf("Dependencies: %+v\n", node.Dependencies)
@@ -57,7 +60,10 @@ func main() {
 	fmt.Printf("\n\nEXECUTABLE NODES 2\n\n")
 
 	for _, node := range executable_nodes {
-		temp := consensus.RegisterCompletedNode(node.Name)
+		temp, err := consensus.RegisterCompletedNode(node.Name)
+		if err != nil {
+			panic(err)
+		}
 		for _, node := range temp {
 			fmt.Printf("Node: %s\n", node.Name)
 			fmt.Printf("Dependencies: %+v\n", node.Dependencies)
