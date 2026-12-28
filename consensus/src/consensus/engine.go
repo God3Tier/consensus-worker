@@ -12,6 +12,6 @@ type Engine interface {
 
 func New() Impl {
 	return Impl{
-		Schdeule: schedule.Init_schedule(),
+		Schdeule: schedule.InitSchedule(),
 	}
 }

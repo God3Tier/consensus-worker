@@ -8,6 +8,7 @@ type Node struct {
 	Name         string
 	Type         string
 	Config       map[string]string
+	State        State
 	Dependencies []*Node
 	Dependent    []*Node
 }

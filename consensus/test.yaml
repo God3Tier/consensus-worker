@@ -1,0 +1,22 @@
+name: video-processing
+
+tasks:
+  - id: download
+    type: http_download
+    config:
+      url: "https://example.com/video.mp4"
+
+  - id: extract_audio
+    type: audio_extraction
+    depends_on:
+      - download
+    config:
+      format: mp3
+      bitrate: 192k
+
+  - id: extract_frames
+    type: frame_extraction
+    depends_on:
+      - download
+    config:
+      interval_seconds: 5
