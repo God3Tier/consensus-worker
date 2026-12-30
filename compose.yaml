@@ -1,0 +1,42 @@
+services: 
+  consensus:
+    build: ./consensus
+    ports: 
+      - "${CONSENSUS_PORT_NUMBER}:8080"
+    environment: 
+      - NATS_QUEUE_ADDR=${NATS_QUEUE_ADDR}
+      - SERVER_IP_ADDR=${CONSENSUS_SERVER_IP_ADDR}
+      - PORT_NUMBER=${CONSENSUS_PORT_NUMBER}
+    networks: 
+      - nats
+    depends_on: 
+      nats: 
+        condition: service_healthy
+    
+  nats:
+    image: nats:alpine
+    container_name: nats 
+    ports: 
+      - "4222:4222" #Client connection
+      - '8222:8222' #monitoring connection
+      - '6222:6222' #Clustor routing 
+    volumes: 
+      - ./nats.conf:/etc/nats/nats.conf:ro # Mounts config file as read only 
+      - nats-data:/data # Named volume for JetStream data persistence 
+    command: ["-c", "/etc/nats/nats.conf"]
+    healthcheck: 
+      test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz"] #TODO change this from localhost to secrets link
+      interval : 10s
+      timeout: 5s
+      retries: 3
+    networks: 
+      - nats 
+    restart: unless-stopped
+
+networks: 
+  nats: 
+    driver: bridge
+
+volumes: 
+  nats-data: 
+    driver: local
