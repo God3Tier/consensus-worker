@@ -1,74 +1,92 @@
 package main
 
 import (
-	"consensus/src/consensus"
-	"consensus/src/yamlmodel"
+	"consensus/src/controller"
+	"consensus/src/handler"
+	"consensus/src/model"
+	"consensus/src/natsqueue"
+	"consensus/src/worker"
+	"context"
 	"fmt"
+	"log"
+	"net/http"
 	"os"
-
-	"gopkg.in/yaml.v3"
+	"os/signal"
+	"syscall"
+	"time"
 )
 
+type envConfig struct {
+	NatsQueueAddr string
+	ServerIpAddr  string
+}
+
+func initEnv() envConfig {
+	return envConfig{
+		NatsQueueAddr: os.Getenv("NATS_QUEUE_ADDR"),
+		ServerIpAddr:  fmt.Sprintf("%s:%s", os.Getenv("SERVER_IP_ADDR"), os.Getenv("PORT_NUMBER")),
+	}
+}
+
+func registerRoutes(mux *http.ServeMux, handler handler.Handler) {
+	mux.HandleFunc("POST /schedule", handler.RegisterSchedule)
+	mux.HandleFunc("GET /state", handler.GetState)
+}
+
 func main() {
-	data, err := os.ReadFile("test.yaml")
+	config := initEnv()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	metadataChan := make(chan model.Metadata)
+	sub, writer, err := natsqueue.InitQueue(config.NatsQueueAddr, metadataChan)
 
 	if err != nil {
+		fmt.Printf("\n\n\n\nUNable to connect to %s\n\n\n\n", config.NatsQueueAddr)
 		panic(err)
 	}
 
-	var testFile yamlmodel.YamlFile
-	err = yaml.Unmarshal(data, &testFile)
-	if err != nil {
-		panic(err)
+	worker := worker.New(metadataChan, ctx, writer)
+	controller := controller.New(worker, ctx)
+	handler := handler.New(controller)
+
+	mux := http.NewServeMux()
+	registerRoutes(mux, handler)
+
+	loggedMux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		log.Printf("Incoming request: %s %s", r.Method, r.URL.Path)
+		mux.ServeHTTP(w, r)
+	})
+
+	svc := &http.Server{
+		Addr:              config.ServerIpAddr,
+		Handler:           loggedMux,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       5 * time.Second,
 	}
 
-	consensus := consensus.New()
-	err = consensus.InitBatch(testFile.Tasks)
-
-	if err != nil {
-		panic(err)
-	}
-
-	fmt.Println("INIT"); 
-	
-	for id, node := range consensus.Schdeule.Nodes {
-		fmt.Printf("Node: %s\n", id)
-		fmt.Printf("Dependencies: %+v\n", node.Dependencies)
-		fmt.Printf("Dependents: %+v\n", node.Dependent)
-	}
-
-	fmt.Printf("\n\nEXECUTABLE NODES 1\n\n")
-
-	executable_nodes, err := consensus.RegisterCompletedNode("")
-	if err != nil {
-		panic(err)
-	}
-	for _, node := range executable_nodes {
-		fmt.Printf("Node: %s\n", node.Name)
-		fmt.Printf("Dependencies: %+v\n", node.Dependencies)
-		fmt.Printf("Dependents: %+v\n", node.Dependent)
-	}
-
-	fmt.Println("\n\nSTATE\n\n")
-
-	for id, node := range consensus.Schdeule.Nodes {
-		fmt.Printf("Node: %s\n", id)
-		fmt.Printf("Dependencies: %+v\n", node.Dependencies)
-		fmt.Printf("Dependents: %+v\n", node.Dependent)
-	}
-
-	fmt.Printf("\n\nEXECUTABLE NODES 2\n\n")
-
-	for _, node := range executable_nodes {
-		temp, err := consensus.RegisterCompletedNode(node.Name)
-		if err != nil {
-			panic(err)
+	go func() {
+		fmt.Printf("Listening to server on %s\n", svc.Addr)
+		if err := svc.ListenAndServe(); err != nil {
+			log.Fatal(err)
 		}
-		for _, node := range temp {
-			fmt.Printf("Node: %s\n", node.Name)
-			fmt.Printf("Dependencies: %+v\n", node.Dependencies)
-			fmt.Printf("Dependents: %+v\n", node.Dependent)
-		}
-		executable_nodes = temp
+	}()
+
+	<-ctx.Done()
+	fmt.Println("Shutting down server")
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if err := svc.Shutdown(shutdownCtx); err != nil {
+		log.Fatal(err)
 	}
+
+	err = sub.Unsubscribe()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	fmt.Println("Server shutdown")
 }

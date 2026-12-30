@@ -1,22 +1,42 @@
 package schedule
 
 import (
-	"consensus/src/yamlmodel"
+	"cmp"
+	"consensus/src/model"
 	"slices"
 	"strings"
 )
 
 type Schedule struct {
-	Nodes map[string]*Node
+	Name      string
+	Nodes     map[string]*Node
+	Completed []string
 }
 
-func InitSchedule() Schedule {
+func InitSchedule(name string) Schedule {
 	return Schedule{
+		Name:  name,
 		Nodes: make(map[string]*Node),
 	}
 }
 
-func (s *Schedule) AddNode(task yamlmodel.JobTasks) error {
+func (i *Schedule) InitBatch(tasks []model.JobTasks) error {
+	slices.SortFunc(tasks, func(a, b model.JobTasks) int {
+		return cmp.Compare(len(a.Dependencies), len(b.Dependencies))
+	})
+
+	for _, task := range tasks {
+		err := i.addNode(task)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+
+func (s *Schedule) addNode(task model.JobTasks) error {
 	if s.Nodes[task.TaskName] != nil {
 		return TaskAlreadyExistError
 	}
@@ -52,7 +72,7 @@ func (s *Schedule) AddNode(task yamlmodel.JobTasks) error {
 	return nil
 }
 
-func (s *Schedule) ExecutableNodes(complete string) ([]*Node, error) {
+func (s *Schedule) RegisterCompletedNode(complete string) ([]*Node, error) {
 	res := make([]*Node, 0, len(s.Nodes))
 
 	if strings.EqualFold(complete, "") {
@@ -87,11 +107,10 @@ func (s *Schedule) ExecutableNodes(complete string) ([]*Node, error) {
 	}
 
 	delete(s.Nodes, complete)
-
+	s.Completed = append(s.Completed, complete)
 	if len(res) == 0 {
 		return nil, nil
 	}
 
 	return res, nil
 }
-

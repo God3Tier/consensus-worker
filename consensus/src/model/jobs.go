@@ -1,4 +1,4 @@
-package yamlmodel
+package model
 
 type JobTasks struct {
 	TaskName     string            `yaml:"id"`
